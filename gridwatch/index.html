@@ -2,7 +2,7 @@
 <style>
 *{box-sizing:border-box}body{margin:auto;padding:24px 5%;max-width:1210px;background:#0a1119;color:#eff5fb;font:15px system-ui}header,section,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #263643;padding-bottom:20px;font-size:22px;font-weight:700}small,label,time{font:12px monospace;color:#9eafc2;letter-spacing:.5px}i{color:#63ebc3;font-style:normal}h1{letter-spacing:-1px;margin:26px 0;font-size:30px}article{border:1px solid #283848;padding:20px;background:#111d29;border-radius:14px;min-width:0}section article{flex:1}strong{display:block;font-size:30px;margin-top:8px}main{display:grid;grid-template-columns:1.8fr 1fr;gap:16px;margin:16px 0}h2{font-size:17px;margin:0 0 18px}button{background:#203449;color:white;border:1px solid #38516a;border-radius:8px;padding:12px;font:bold 14px system-ui;cursor:pointer;flex:1}button:hover{filter:brightness(1.3)}button:disabled{opacity:.4}#fault{background:#ffbe76;color:#241607;width:100%;margin:14px 0}p{color:#afc0d1;font-size:14px;line-height:1.5}svg{width:100%;display:block}#map{background:radial-gradient(#273949 1px,transparent 1px) 0 0/16px 16px}#log div{border-top:1px solid #283848;padding:10px 0;font-size:14px}time{margin-right:14px}#status{font: bold 13px monospace}#chart{max-height:120px} @media(max-width:720px){main{grid-template-columns:1fr}body{padding:16px}article{padding:12px}strong{font-size:21px}section{display:grid;grid-template-columns:1fr 1fr}small,label{font-size:11px}}
 </style>
-<header><span><i>ϟ</i> GridWatch</span><small>SIMULATOR &nbsp; / &nbsp; PICO OFFLINE</small></header>
+<header><span><i>ϟ</i> GridWatch</span><div class=row><small id=mode role=status>SIMULATOR</small><button id=usb style="flex:auto">Connect Pico</button></div></header>
 <div class=row><h1>Grid overview</h1><span id=status></span></div><section id=stats></section>
 <main><article><h2>Distribution network</h2><svg id=map viewBox="0 0 520 216"></svg>
 <div class=row><small>LAST 60 SECONDS · MW</small><small><i>━ Served</i> &nbsp; ┄ Capacity</small></div>
@@ -15,10 +15,10 @@
 <script>
 const el=id=>document.getElementById(id),green='#63ebc3',orange='#ffbe76';
 let demand,cap,historyData,served,last;
-function update(message){
+function update(message,actual){
 let left=cap,loads=[200,demand,350],total=550+demand,names=['Hospital','Residential','Commercial'];
-let on=loads.map(v=>{if(v>left)return false;left-=v;return true});
-served=cap-left;
+let on=actual||loads.map(v=>{if(v>left)return false;left-=v;return true});
+if(actual)left-=loads.reduce((sum,mw,i)=>sum+(on[i]?mw:0),0);served=cap-left;
 let lost=names.filter((_,i)=>!on[i]),change=names.map((n,i)=>last&&last[i]!==on[i]?n+(on[i]?' restored':' disconnected'):'').filter(Boolean);
 last=on;
 el('stats').innerHTML=['Capacity','Demand','Served','Unserved'].map((n,i)=>'<article><label>'+n.toUpperCase()+'</label><strong style="color:'+([null,null,green,total>served?orange:null][i]||'white')+'">'+[cap,total,served,total-served][i]+' <small>MW</small></strong></article>').join('');
@@ -29,7 +29,7 @@ el('fault').textContent=cap===1000?'Simulate generator failure':'Restore generat
 el('minus').disabled=demand<=50;el('plus').disabled=demand>=800;
 el('map').innerHTML='<rect x="4" y="74" width="146" height="68" rx="10" fill="#203449"/><g text-anchor="middle" fill="white" font-size="16"><text x="77" y="101">Generation</text><text x="77" y="124">'+served+' MW</text></g>'+names.map((n,i)=>{
 let y=38+i*70,c=on[i]?green:orange;
-return '<path d="M150 108 H213 V'+y+' H310" stroke="'+green+'" fill="none" stroke-width="2"/><path d="M310 '+y+' h30" stroke="'+c+'" stroke-width="2" '+(on[i]?'':'stroke-dasharray="4 5"')+'/><circle cx="310" cy="'+y+'" r="5" fill="'+c+'"/><rect x="340" y="'+(y-28)+'" width="176" height="56" rx="9" stroke="'+c+'" fill="#142534"/><text x="354" y="'+(y-4)+'" fill="white" font-size="17">'+n+'</text><text x="354" y="'+(y+17)+'" fill="'+c+'" font-size="14">'+(on[i]?'ON':'OFF')+' · '+loads[i]+' MW</text>'}).join('');
+return '<path d="M150 108 H213 V'+y+' H310" stroke="'+green+'" fill="none" stroke-width="2"/><path d="M310 '+y+' h30" stroke="'+c+'" stroke-width="2" '+(on[i]?'':'stroke-dasharray="4 5"')+'/><circle cx="310" cy="'+y+'" r="5" fill="'+c+'"/><rect x="340" y="'+(y-28)+'" width="176" height="56" rx="9" stroke="'+c+'" fill="#142534"/><text x="354" y="'+(y-4)+'" fill="'+['#71b5ff','#ff8686','#76e49f'][i]+'" font-size="17">'+n+'</text><text x="354" y="'+(y+17)+'" fill="'+c+'" font-size="14">'+(on[i]?'ON':'OFF')+' · '+loads[i]+' MW</text>'}).join('');
 let entry=document.createElement('div');entry.innerHTML='<time>'+new Date().toLocaleTimeString()+'</time>'+[message,...change].join(' · ');el('log').prepend(entry);
 if(el('log').children.length>30)el('log').lastChild.remove();
 historyData[historyData.length-1]=[served,cap];plot()}
@@ -38,5 +38,63 @@ function start(){last=null;demand=400;cap=1000;historyData=[[]];update('Scenario
 el('plus').onclick=()=>{demand+=50;update('Residential demand increased to '+demand+' MW')};
 el('minus').onclick=()=>{demand-=50;update('Residential demand decreased to '+demand+' MW')};
 el('fault').onclick=()=>{cap=1700-cap;update(cap===700?'Generator failed · 700 MW available':'Generator restored · 1,000 MW available')};
-el('reset').onclick=start;start();setInterval(()=>{historyData.push([served,cap]);if(historyData.length>60)historyData.shift();plot()},1000)
+el('reset').onclick=start;
+let port,reader,writer,live=false,seen=0,timer,closing=false;
+const usb=el('usb'), mode=el('mode');
+for(const [id,cmd] of Object.entries({plus:'+',minus:'-',fault:'F',reset:'Z'})){
+  const control=el(id),simulate=control.onclick;
+  control.onclick=async()=>{
+    if(!port)return simulate();
+    if(!live||closing)return;
+    try{await writer.write(new TextEncoder().encode(cmd==='F'&&cap===700?'R':cmd))}
+    catch{stopUSB('USB write failed')}
+  };
+}
+function receive(line){
+  const match=/^GW1 (700|1000) (\d+) ([01]) ([01]) ([01])$/.exec(line.trim());
+  if(!match)return;
+  const c=Number(match[1]),d=Number(match[2]);
+  if(d<50||d>800||d%50)return;
+  seen=Date.now();
+  const lights=match.slice(3).map(x=>x==='1');
+  if(live&&c===cap&&d===demand&&String(lights)===String(last))return;
+  const msg=!live?'Pico connected':c!==cap?(c===700?'Generator failed':'Generator restored'):'Residential demand '+d+' MW';
+  if(!live){historyData=[[]];last=null}
+  live=true;mode.textContent='● PICO CONNECTED';cap=c;demand=d;update(msg,lights);
+}
+let reasonUSB;
+function stopUSB(reason){
+  closing=true;reasonUSB=reason;
+  if(reader)reader.cancel().catch(()=>{});
+}
+usb.onclick=async()=>{
+  if(port){stopUSB('Disconnected');return}
+  if(!navigator.serial){mode.textContent='Use desktop Chrome or Edge for USB';return}
+  usb.disabled=true;closing=false;reasonUSB='USB disconnected';
+  try{
+    port=await navigator.serial.requestPort();
+    await port.open({baudRate:115200});
+    reader=port.readable.getReader();writer=port.writable.getWriter();
+    usb.textContent='Disconnect';usb.disabled=false;
+    mode.textContent='Waiting for GridWatch…';seen=Date.now();
+    timer=setInterval(()=>{if(Date.now()-seen>5000)stopUSB('No data • Check main.py on Pico')},500);
+    const decoder=new TextDecoder();let buffer='';
+    while(!closing){
+      const {value,done}=await reader.read();if(done)break;
+      buffer+=decoder.decode(value,{stream:true});
+      let lines=buffer.split('\n');buffer=lines.pop().slice(-128);
+      for(const line of lines)receive(line);
+    }
+  }catch(e){reasonUSB=e.name==='NotFoundError'?'':'USB unavailable • Close MicroPico and retry'}
+  finally{
+    clearInterval(timer);usb.disabled=true;
+    reader?.releaseLock();writer?.releaseLock();
+    if(port)try{await port.close()}catch{}
+    port=reader=writer=null;
+    if(live)start();
+    live=false;mode.textContent='SIMULATOR '+reasonUSB;
+    usb.textContent='Connect Pico';usb.disabled=false;
+  }
+};
+start();setInterval(()=>{historyData.push([served,cap]);if(historyData.length>60)historyData.shift();plot()},1000)
 </script></html>
